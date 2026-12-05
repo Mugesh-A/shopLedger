@@ -48,3 +48,24 @@ The published snapshot is sanitized: `data/db.json` is `{}` and `config.js` read
 - The pushed branch retains the sanitized snapshot: `data/db.json` is `{}` and `config.js` reads `SHOPLEDGER_ADMIN_KEY`. Neither file is part of the ticket diff.
 - Local workshop `data/db.json` SHA-256 before and after: `5EB8A81A552CA87E4D0A1A5C78AE0312AF93E45CB70F490470A761460C141B09`.
 - `package-lock.json` was absent in the workshop checkout before and after. No lockfile or dependency change is included.
+
+## Ticket 3 — sellable stock and cancellation restoration
+
+- Ticket branch: `ticket-3-inventory-restoration`.
+- `lib/inventory.js:check` allows a quantity equal to sellable stock, rejects quantities above it, and checks aggregate quantities when the same product appears on multiple request lines.
+- `lib/inventory.js:release` restores physical stock for checkout order items keyed by `id`. It retains the `productId` path for releasing held quantities from `reserved`.
+- `lib/orders.js:cancel` was not changed: it already calls `inventory.release` and rejects orders whose status is already `cancelled`, which makes restoration idempotent.
+- `test/inventory.test.js` uses in-memory data only. It covers the original behaviors (including zero quantity being accepted), exact and excessive sellable quantities, duplicate product lines, and cancellation of route-shaped order items.
+
+### Verification
+
+- Before the fix, the original five characterization tests passed. The new correct-behavior checks failed: the final sellable unit was rejected and cancelling left stock at 5 after it had been reduced from 8.
+- In a temporary copy of the project, `npm.cmd install` installed the declared dependencies (68 packages; no new dependency was added to the workshop project). On port 61909, the old app rejected a request for all 16 sellable units; a 15-unit order reduced stock 18 to 3, and cancelling left it at 3.
+- After the fix, the temporary copy API on port 58167 accepted all 16 sellable units, reduced stock 18 to 2 on placement, restored it to 18 on cancellation, then returned HTTP 400 for a repeated cancellation without changing stock. The temporary server was stopped.
+- Workshop `node --test --test-isolation=none`: 24 passed, 0 failed. The default isolated test runner was blocked by Windows sandbox `EPERM` when it attempted to spawn a child process.
+- `git diff --check` passed for the ticket source and test changes. Tests do not call `lib/store.js` or access `data/db.json`.
+
+### Data protection
+
+- Workshop `data/db.json` SHA-256 before and after: `5EB8A81A552CA87E4D0A1A5C78AE0312AF93E45CB70F490470A761460C141B09`.
+- `package-lock.json` was absent in the workshop checkout before and after. The temporary copy was used for installation and API reproduction; no lockfile or dependency change is included in this ticket.
