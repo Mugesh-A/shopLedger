@@ -26,3 +26,25 @@ The published snapshot is sanitized: `data/db.json` is `{}` and `config.js` read
 - Original `package-lock.json`: absent before and after.
 - Published empty `data/db.json` SHA-256: `44136FA355B3678A1146AD16F7E8649E94FB4FC21FE77E8310C060F61CAAFF8A`.
 - No dependency was added.
+
+## Ticket 2 — order history and Khata settlements
+
+- Ticket branch: `ticket-2-order-history-khata-settlement`.
+- Code commit: `03372c901a4032cef578c6edffe6fd3dfcb3265a` (`Fix order date filters and Khata settlements`).
+- `lib/dates.js` adds a validated sortable date key for `DD/MM/YYYY` and `YYYY-MM-DD`; `lib/orders.js:list` sorts newest first and applies inclusive chronological date filters.
+- `lib/ledger.js:recordSettlement` converts the amount once, rejects non-finite and non-positive values, and adds a numeric amount to the customer total. `routes/customers.js` converts the request field before calling the ledger.
+- `test/orders-ledger.test.js` covers date ordering and date-picker filters, date normalization, numeric and string settlement amounts, and invalid amounts using in-memory data only. It does not call `lib/store.js` or read the JSON database.
+
+### Verification
+
+- Before the fix, the correct-behavior checks failed on date ordering and the string amount (`"500"`) being concatenated into `totalSettled`.
+- An isolated Windows temp copy reproduced the old sort (`30/01/2022` before newer dates) and changed Meera's ₹1,232.01 balance to -₹1,198,067.99 after a string settlement.
+- After the fix, that copy returned newest-first dates; the `2022-02-01` to `2022-02-28` filter returned only its two February orders; the settlement returned totalSettled 1700 and balance ₹732.01. The temporary server was stopped.
+- Workshop `node --test`: 22 passed, 0 failed. Sanitized Git clone `node --test`: 17 passed, 0 failed.
+- `git diff --check` passed for the ticket source and test changes. No dependency was added.
+
+### Data protection
+
+- The pushed branch retains the sanitized snapshot: `data/db.json` is `{}` and `config.js` reads `SHOPLEDGER_ADMIN_KEY`. Neither file is part of the ticket diff.
+- Local workshop `data/db.json` SHA-256 before and after: `5EB8A81A552CA87E4D0A1A5C78AE0312AF93E45CB70F490470A761460C141B09`.
+- `package-lock.json` was absent in the workshop checkout before and after. No lockfile or dependency change is included.
